@@ -104,7 +104,9 @@ $ dix diff old.json new.json
   older versions are still read.
 - `path` is the canonical store path, with symlinks resolved.
 - `closure` lists every path in the closure with its NAR size in bytes.
-- `direct` lists the packages a NixOS system's `system-path` installs.
+- `direct` lists the packages the path installs directly: the references of
+  the `system-path` or `home-manager-path` it references, or its own references
+  otherwise.
 
 ## Contributing
 

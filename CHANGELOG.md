@@ -8,6 +8,9 @@ This is a changelog of the `dix` repository. It follows the
 
 ### Changed
 
+- Direct packages are no longer limited to NixOS systems. For a NixOS system
+  or home-manager generation they are the packages it installs, and for any
+  other path its direct dependencies.
 - **Breaking:** Replaced `PackageDiff::selection` and its
   `DerivationSelectionStatus` with `PackageDiff::direct`, a `Direct` holding
   whether the package is direct on the `old` and `new` side. The JSON output's

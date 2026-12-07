@@ -48,11 +48,8 @@ impl DbConnection {
 }
 
 impl StoreBackend for DbConnection {
-  fn query_system_derivations(
-    &self,
-    system: &StorePath,
-  ) -> Result<Vec<StorePath>> {
-    query_store_paths(&self.conn, queries::QUERY_SYSTEM_DERIVATIONS, system)
+  fn query_references(&self, path: &StorePath) -> Result<Vec<StorePath>> {
+    query_store_paths(&self.conn, queries::QUERY_REFERENCES, path)
   }
 
   fn query_closure_path_info(

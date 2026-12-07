@@ -113,14 +113,11 @@ fn parse_path_info_size_output(output: &str) -> Result<Vec<StorePathInfo>> {
 }
 
 impl StoreBackend for CommandBackend {
-  fn query_system_derivations(
-    &self,
-    system: &StorePath,
-  ) -> Result<Vec<StorePath>> {
+  fn query_references(&self, path: &StorePath) -> Result<Vec<StorePath>> {
     parse_store_path_output(&run(
       Command::new("nix-store")
         .args(["--query", "--references"])
-        .arg(system.join("sw")),
+        .arg(path.as_os_str()),
     )?)
   }
 
