@@ -61,7 +61,10 @@ pub fn query_store_snapshot_with_backend(
     format!("failed to query system derivations of '{}'", path.display())
   })?;
 
-  Ok(StoreSnapshot { closure, selected })
+  Ok(StoreSnapshot {
+    closure,
+    direct: selected,
+  })
 }
 
 /// A handle to the local Nix store.

@@ -93,17 +93,18 @@ $ dix diff old.json new.json
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "path": "/nix/store/<hash>-nixos-system-...",
   "closure": [{ "path": "/nix/store/<hash>-bash-5.2.15", "narSize": 5000000 }],
-  "selected": ["/nix/store/<hash>-bash-5.2.15"]
+  "direct": ["/nix/store/<hash>-bash-5.2.15"]
 }
 ```
 
-- `version` is the format version. It is bumped on incompatible changes.
+- `version` is the format version. It is bumped on incompatible changes, and
+  older versions are still read.
 - `path` is the canonical store path, with symlinks resolved.
 - `closure` lists every path in the closure with its NAR size in bytes.
-- `selected` lists the packages selected by a NixOS system's `system-path`.
+- `direct` lists the packages a NixOS system's `system-path` installs.
 
 ## Contributing
 

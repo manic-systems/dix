@@ -6,6 +6,17 @@ This is a changelog of the `dix` repository. It follows the
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** Replaced `PackageDiff::selection` and its
+  `DerivationSelectionStatus` with `PackageDiff::direct`, a `Direct` holding
+  whether the package is direct on the `old` and `new` side. The JSON output's
+  `selection` field is now `"direct": {"old": …, "new": …}`.
+- **Breaking:** Renamed `StoreSnapshot::selected` to `StoreSnapshot::direct`.
+- Snapshots are written in format version 2, which renames `selected` to
+  `direct`. Version 1 snapshots are still read, with their `selected` packages
+  as the direct ones.
+
 ## 3.0.0
 
 ### Added

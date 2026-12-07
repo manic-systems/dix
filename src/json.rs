@@ -2,9 +2,9 @@ use serde::Serialize;
 
 use crate::{
   ChangeKind,
-  DerivationSelectionStatus,
   DiffReport,
   DiffStatus,
+  Direct,
   PackageDiff,
   PathStats,
   Version,
@@ -60,7 +60,7 @@ struct JsonDiff<'a> {
   versions:             Vec<JsonVersionDiff<'a>>,
   status:               DiffStatus,
   kind:                 ChangeKind,
-  selection:            DerivationSelectionStatus,
+  direct:               Direct,
   has_omitted_versions: bool,
   size_old:             i64,
   size_new:             i64,
@@ -80,7 +80,7 @@ impl<'a> From<&'a PackageDiff> for JsonDiff<'a> {
         .collect(),
       status:               diff.status(),
       kind:                 diff.kind(),
-      selection:            diff.selection,
+      direct:               diff.direct,
       has_omitted_versions: diff
         .change
         .as_ref()
@@ -187,8 +187,8 @@ mod tests {
 
   use super::*;
   use crate::{
-    DerivationSelectionStatus,
     DiffReport,
+    Direct,
     PackageDiff,
     PackageSizeDelta,
     diff::VersionChange,
@@ -201,12 +201,12 @@ mod tests {
 
   #[test]
   fn test_basic_json_output_format() {
-    let expected_output = r#"{"diffs":[{"name":"nixos","versions":[{"kind":"changed","old":{"name":"25.11-system-path","amount":1},"new":{"name":"25.12-system-path","amount":1}},{"kind":"amount_changed","version":{"name":"25.12-system"},"old_amount":1,"new_amount":2}],"status":"Changed","kind":"version","selection":"Unselected","has_omitted_versions":false,"size_old":1000,"size_new":2500,"size_delta":1500}],"paths":{"old":7529,"new":7536,"added":5054,"removed":5047},"size_old":115001000,"size_new":115001000}"#;
+    let expected_output = r#"{"diffs":[{"name":"nixos","versions":[{"kind":"changed","old":{"name":"25.11-system-path","amount":1},"new":{"name":"25.12-system-path","amount":1}},{"kind":"amount_changed","version":{"name":"25.12-system"},"old_amount":1,"new_amount":2}],"status":"Changed","kind":"version","direct":{"old":false,"new":false},"has_omitted_versions":false,"size_old":1000,"size_new":2500,"size_delta":1500}],"paths":{"old":7529,"new":7536,"added":5054,"removed":5047},"size_old":115001000,"size_new":115001000}"#;
 
     let report = DiffReport {
       diffs:      vec![PackageDiff {
-        name:      "nixos".to_owned(),
-        change:    Some(VersionChange {
+        name:   "nixos".to_owned(),
+        change: Some(VersionChange {
           versions:             vec![
             VersionDiff::Changed {
               old: VersionAmount::new("25.11-system-path", amount(1)),
@@ -221,8 +221,11 @@ mod tests {
           status:               DiffStatus::Changed,
           has_omitted_versions: false,
         }),
-        selection: DerivationSelectionStatus::Unselected,
-        size:      PackageSizeDelta {
+        direct: Direct {
+          old: false,
+          new: false,
+        },
+        size:   PackageSizeDelta {
           old: Size::from_bytes(1_000),
           new: Size::from_bytes(2_500),
         },
