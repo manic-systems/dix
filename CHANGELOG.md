@@ -6,6 +6,12 @@ This is a changelog of the `dix` repository. It follows the
 
 ## Unreleased
 
+### Added
+
+- `dix diff` and `dix last` take `-d`/`--direct` to only show packages that
+  are, were or became direct, hiding changes to their dependencies.
+  `DiffReport::retain_direct` does the same in the library.
+
 ### Changed
 
 - Direct packages are no longer limited to NixOS systems. For a NixOS system

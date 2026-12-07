@@ -37,6 +37,11 @@ impl DiffReport {
   pub const fn has_changes(&self) -> bool {
     self.path_stats.added > 0 || self.path_stats.removed > 0
   }
+
+  /// Drops the diffs of packages that are direct on neither side.
+  pub fn retain_direct(&mut self) {
+    self.diffs.retain(|diff| diff.direct.any());
+  }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
