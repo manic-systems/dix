@@ -37,6 +37,11 @@ impl DiffReport {
   pub const fn has_changes(&self) -> bool {
     self.path_stats.added > 0 || self.path_stats.removed > 0
   }
+
+  /// Drops the diffs of packages that are direct on neither side.
+  pub fn retain_direct(&mut self) {
+    self.diffs.retain(|diff| diff.direct.any());
+  }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,11 +54,11 @@ pub struct PathStats {
 
 #[derive(Debug)]
 pub struct PackageDiff {
-  pub name:      String,
+  pub name:   String,
   /// How the package's versions changed, or `None` if only its size did.
-  pub change:    Option<VersionChange>,
-  pub selection: DerivationSelectionStatus,
-  pub size:      PackageSizeDelta,
+  pub change: Option<VersionChange>,
+  pub direct: Direct,
+  pub size:   PackageSizeDelta,
 }
 
 /// The most significant kind of change a package went through.
@@ -134,33 +139,29 @@ impl PackageSizeDelta {
   }
 }
 
-/// Documents if the derivation is a system package and if it was added or
-/// removed as such.
-#[derive(
-  Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd, serde::Serialize,
-)]
-pub enum DerivationSelectionStatus {
-  /// The derivation is a system package, status unchanged.
-  Selected,
-  /// The derivation was not a system package before but is now.
-  NewlySelected,
-  /// The derivation is and was a dependency.
-  Unselected,
-  /// The derivation was a system package before but is not anymore.
-  NewlyUnselected,
+/// Whether a package is installed directly, rather than only being a
+/// dependency, on each side of the diff. See [`StoreSnapshot::direct`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Direct {
+  pub old: bool,
+  pub new: bool,
 }
 
-impl DerivationSelectionStatus {
+impl Direct {
+  /// Whether the package is direct on either side.
+  #[must_use]
+  pub const fn any(self) -> bool {
+    self.old || self.new
+  }
+
   fn between(
     name: &str,
     old: &SnapshotPackages,
     new: &SnapshotPackages,
   ) -> Self {
-    match (old.selected.contains(name), new.selected.contains(name)) {
-      (true, true) => Self::Selected,
-      (true, false) => Self::NewlyUnselected,
-      (false, true) => Self::NewlySelected,
-      (false, false) => Self::Unselected,
+    Self {
+      old: old.direct.contains(name),
+      new: new.direct.contains(name),
     }
   }
 }
@@ -184,7 +185,7 @@ fn package_diffs_with_sizes(
       let size = PackageSizeDelta::between(&name, old, new);
       (change.is_some() || size.is_significant()).then(|| {
         PackageDiff {
-          selection: DerivationSelectionStatus::between(&name, old, new),
+          direct: Direct::between(&name, old, new),
           name,
           change,
           size,
@@ -229,7 +230,7 @@ fn add_package_size(
 /// The packages of one side of a diff, keyed by package name.
 struct SnapshotPackages {
   packages: Vec<Package>,
-  selected: HashSet<String>,
+  direct:   HashSet<String>,
   sizes:    BTreeMap<String, Size>,
 }
 
@@ -249,8 +250,8 @@ impl SnapshotPackages {
 
     Self {
       packages,
-      selected: snapshot
-        .selected
+      direct: snapshot
+        .direct
         .iter()
         .map(|path| path.name_and_version().0.to_owned())
         .collect(),
@@ -349,12 +350,12 @@ mod tests {
     let new_info =
       store_path_info(&format!("helix-tree-sitter-pod-{new_hash}"), 200);
     let old_snapshot = StoreSnapshot {
-      closure:  vec![old_info],
-      selected: Vec::new(),
+      closure: vec![old_info],
+      direct:  Vec::new(),
     };
     let new_snapshot = StoreSnapshot {
-      closure:  vec![new_info],
-      selected: Vec::new(),
+      closure: vec![new_info],
+      direct:  Vec::new(),
     };
     let report = diff_store_snapshots(&old_snapshot, &new_snapshot);
 
@@ -388,12 +389,12 @@ mod tests {
       9_000,
     );
     let old_snapshot = StoreSnapshot {
-      closure:  vec![old_info],
-      selected: Vec::new(),
+      closure: vec![old_info],
+      direct:  Vec::new(),
     };
     let new_snapshot = StoreSnapshot {
-      closure:  vec![new_info],
-      selected: Vec::new(),
+      closure: vec![new_info],
+      direct:  Vec::new(),
     };
     let report = diff_store_snapshots(&old_snapshot, &new_snapshot);
 
@@ -407,23 +408,23 @@ mod tests {
   }
 
   #[test]
-  fn diff_store_snapshots_preserves_selection_status() {
+  fn diff_store_snapshots_preserves_direct() {
     let old_info = store_path_info("package-1.0", 100);
     let new_info = store_path_info("package-2.0", 200);
     let old_snapshot = StoreSnapshot {
-      closure:  vec![old_info.clone()],
-      selected: vec![old_info.path],
+      closure: vec![old_info.clone()],
+      direct:  vec![old_info.path],
     };
     let new_snapshot = StoreSnapshot {
-      closure:  vec![new_info],
-      selected: Vec::new(),
+      closure: vec![new_info],
+      direct:  Vec::new(),
     };
     let report = diff_store_snapshots(&old_snapshot, &new_snapshot);
 
     assert_eq!(report.diffs.len(), 1);
-    assert_eq!(
-      report.diffs[0].selection,
-      DerivationSelectionStatus::NewlyUnselected,
-    );
+    assert_eq!(report.diffs[0].direct, Direct {
+      old: true,
+      new: false,
+    });
   }
 }

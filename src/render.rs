@@ -23,9 +23,9 @@ use yansi::{
 
 use crate::{
   ChangeKind,
-  DerivationSelectionStatus,
   DiffReport,
   DiffStatus,
+  Direct,
   PackageDiff,
   PackageSizeDelta,
   PathStats,
@@ -207,17 +207,16 @@ fn render_diff(
   name_width: usize,
 ) -> fmt::Result {
   let status_char = status_char(diff.status());
-  let selection_char = selection_char(diff.selection);
-  let name_painted = match diff.selection {
-    DerivationSelectionStatus::Selected
-    | DerivationSelectionStatus::NewlySelected => Painted::new(&diff.name),
-    DerivationSelectionStatus::Unselected
-    | DerivationSelectionStatus::NewlyUnselected => diff.name.dim(),
+  let direct_char = direct_char(diff.direct);
+  let name_painted = if diff.direct.new {
+    Painted::new(&diff.name)
+  } else {
+    diff.name.dim()
   };
 
   write!(
     writer,
-    "[{status_char}{selection_char}] {name_painted:<name_width$}"
+    "[{status_char}{direct_char}] {name_painted:<name_width$}"
   )?;
 
   let size_delta = fmt_package_size_delta(diff.size);
@@ -320,12 +319,12 @@ const fn status_group(status: DiffStatus) -> StatusGroup {
   }
 }
 
-fn selection_char(status: DerivationSelectionStatus) -> Painted<&'static char> {
-  match status {
-    DerivationSelectionStatus::Selected => '*'.bold(),
-    DerivationSelectionStatus::NewlySelected => '+'.bold(),
-    DerivationSelectionStatus::Unselected => Painted::new(&'.'),
-    DerivationSelectionStatus::NewlyUnselected => Painted::new(&'-'),
+fn direct_char(direct: Direct) -> Painted<&'static char> {
+  match (direct.old, direct.new) {
+    (true, true) => '*'.bold(),
+    (false, true) => '+'.bold(),
+    (false, false) => Painted::new(&'.'),
+    (true, false) => Painted::new(&'-'),
   }
 }
 
@@ -637,8 +636,8 @@ mod tests {
 
   fn package_diff(name: &str, status: DiffStatus) -> PackageDiff {
     PackageDiff {
-      name:      name.to_owned(),
-      change:    Some(VersionChange {
+      name:   name.to_owned(),
+      change: Some(VersionChange {
         versions: vec![VersionDiff::Changed {
           old: VersionAmount::new("1.0.0", amount(1)),
           new: VersionAmount::new("2.0.0", amount(1)),
@@ -646,8 +645,11 @@ mod tests {
         status,
         has_omitted_versions: false,
       }),
-      selection: DerivationSelectionStatus::Unselected,
-      size:      PackageSizeDelta {
+      direct: Direct {
+        old: false,
+        new: false,
+      },
+      size:   PackageSizeDelta {
         old: Size::from_bytes(0),
         new: Size::from_bytes(0),
       },
@@ -684,8 +686,8 @@ mod tests {
 
     let diffs = [
       PackageDiff {
-        name:      "linux-firmware".to_owned(),
-        change:    Some(VersionChange {
+        name:   "linux-firmware".to_owned(),
+        change: Some(VersionChange {
           versions:             vec![VersionDiff::Changed {
             old: VersionAmount::new("20260221", amount(1)),
             new: VersionAmount::new("20260309", amount(1)),
@@ -693,17 +695,23 @@ mod tests {
           status:               DiffStatus::Upgraded,
           has_omitted_versions: false,
         }),
-        selection: DerivationSelectionStatus::Unselected,
-        size:      PackageSizeDelta {
+        direct: Direct {
+          old: false,
+          new: false,
+        },
+        size:   PackageSizeDelta {
           old: Size::from_bytes(100),
           new: Size::from_bytes(10_000),
         },
       },
       PackageDiff {
-        name:      "source".to_owned(),
-        change:    None,
-        selection: DerivationSelectionStatus::Unselected,
-        size:      PackageSizeDelta {
+        name:   "source".to_owned(),
+        change: None,
+        direct: Direct {
+          old: false,
+          new: false,
+        },
+        size:   PackageSizeDelta {
           old: Size::from_bytes(10_000),
           new: Size::from_bytes(100),
         },
