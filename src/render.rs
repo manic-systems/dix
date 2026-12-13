@@ -56,7 +56,8 @@ impl Default for RenderOptions {
 }
 
 impl RenderOptions {
-  fn shows(self, diff: &PackageDiff) -> bool {
+  #[must_use]
+  pub fn shows(self, diff: &PackageDiff) -> bool {
     self.full
       || diff.kind() == ChangeKind::Version
       || diff.size.delta().bytes().abs() >= self.min_size_delta.bytes()
