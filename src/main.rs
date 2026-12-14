@@ -128,12 +128,17 @@ enum Command {
   Snapshot { path: PathBuf },
 }
 
-/// Options for the human-readable output.
+/// Options for which package diffs are shown.
 #[derive(Parse, Debug, Clone, Copy, PartialEq, Eq)]
 struct RenderArgs {
   /// Also show packages whose version did not change.
   #[pound(long)]
   full: bool,
+
+  /// Only show packages installed directly, hiding changes to their
+  /// dependencies.
+  #[pound(short, long)]
+  direct: bool,
 
   /// Hide packages whose version did not change if their size changed by
   /// less than SIZE (e.g. 4096, 512KiB, 10MB).
@@ -146,6 +151,7 @@ impl Default for RenderArgs {
     let options = RenderOptions::default();
     Self {
       full:           options.full,
+      direct:         false,
       min_size_delta: options.min_size_delta,
     }
   }
@@ -255,7 +261,10 @@ fn run(command: Command) -> misstep::Result<ExitCode> {
       render,
       status,
     } => {
-      let report = diff_paths(&old_path, &new_path)?;
+      let mut report = diff_paths(&old_path, &new_path)?;
+      if render.direct {
+        report.retain_direct();
+      }
       if !status.quiet {
         print_diff(&old_path, &new_path, &report, output, render.into())?;
       }
@@ -277,7 +286,10 @@ fn run(command: Command) -> misstep::Result<ExitCode> {
         Span::Latest(count)
       };
       let generations = select_generations(&profile, span)?;
-      let reports = diff_generations(&generations)?;
+      let mut reports = diff_generations(&generations)?;
+      if render.direct {
+        reports.iter_mut().for_each(DiffReport::retain_direct);
+      }
       if !status.quiet {
         print_last(&generations, &reports, output, render.into())?;
       }

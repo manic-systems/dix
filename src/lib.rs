@@ -25,8 +25,8 @@ pub use render::{
 mod report;
 pub use report::{
   ChangeKind,
-  DerivationSelectionStatus,
   DiffReport,
+  Direct,
   PackageDiff,
   PackageSizeDelta,
   PathStats,

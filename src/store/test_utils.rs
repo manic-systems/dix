@@ -449,15 +449,15 @@ mod tests {
   }
 
   #[test]
-  fn test_db_query_system_derivations() {
+  fn test_db_query_references() {
     let db = create_system_test_db().unwrap();
     let db_path = db.db_path().to_string_lossy().to_string();
     let system_fixture = fixtures::system_path("nixos-25.11");
     let system = store_path(&system_fixture);
 
     let conn = DbConnection::open(&db_path).unwrap();
-    let derivations = conn.query_system_derivations(&system).unwrap();
-    assert_ne!(derivations.len(), 0);
+    let references = conn.query_references(&system).unwrap();
+    assert_ne!(references.len(), 0);
   }
 
   #[test]

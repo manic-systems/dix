@@ -68,14 +68,17 @@ mod size_bytes {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoreSnapshot {
-  pub closure:  Vec<StorePathInfo>,
-  pub selected: Vec<StorePath>,
+  pub closure: Vec<StorePathInfo>,
+  /// The packages the path installs directly, see [`Direct`].
+  ///
+  /// [`Direct`]: crate::Direct
+  pub direct:  Vec<StorePath>,
 }
 
 /// Version of the [`SnapshotDocument`] JSON format.
 ///
 /// Bump this whenever the format changes in a way older readers cannot handle.
-const SNAPSHOT_FORMAT_VERSION: u32 = 1;
+const SNAPSHOT_FORMAT_VERSION: u32 = 2;
 
 /// A snapshot of a single store path's closure.
 ///
@@ -131,21 +134,49 @@ impl SnapshotDocument {
       version: u32,
     }
 
-    let VersionProbe { version } = serde_json::from_str(input)
-      .context("input is not a dix snapshot document")?;
-    if version != SNAPSHOT_FORMAT_VERSION {
-      bail!(
-        "unsupported dix snapshot format version {version} (supported: \
-         {SNAPSHOT_FORMAT_VERSION})"
-      );
+    /// Version 1, which named the direct packages `selected`, and only
+    /// recorded them for NixOS systems.
+    #[derive(Deserialize)]
+    struct StoreSnapshotV1 {
+      closure:  Vec<StorePathInfo>,
+      selected: Vec<StorePath>,
     }
 
-    let VersionedDocument { path, snapshot, .. } = serde_json::from_str::<
-      VersionedDocument<StorePath, StoreSnapshot>,
-    >(input)
-    .context("failed to parse dix snapshot document")?;
+    let VersionProbe { version } = serde_json::from_str(input)
+      .context("input is not a dix snapshot document")?;
+
+    let (path, snapshot) = match version {
+      1 => {
+        let VersionedDocument { path, snapshot, .. } =
+          parse::<StoreSnapshotV1>(input)?;
+        (path, StoreSnapshot {
+          closure: snapshot.closure,
+          direct:  snapshot.selected,
+        })
+      },
+      SNAPSHOT_FORMAT_VERSION => {
+        let VersionedDocument { path, snapshot, .. } =
+          parse::<StoreSnapshot>(input)?;
+        (path, snapshot)
+      },
+      _ => {
+        bail!(
+          "unsupported dix snapshot format version {version} (supported: 1 to \
+           {SNAPSHOT_FORMAT_VERSION})"
+        )
+      },
+    };
     Ok(Self { path, snapshot })
   }
+}
+
+/// Parses a document whose snapshot has the form `S`.
+fn parse<S: for<'de> Deserialize<'de>>(
+  input: &str,
+) -> Result<VersionedDocument<StorePath, S>> {
+  serde_json::from_str(input)
+    .context("failed to parse dix snapshot document")
+    .erase()
 }
 
 #[cfg(test)]
@@ -165,7 +196,7 @@ mod tests {
     SnapshotDocument {
       path:     system.clone(),
       snapshot: StoreSnapshot {
-        closure:  vec![
+        closure: vec![
           StorePathInfo {
             path:     system,
             nar_size: Size::from_bytes(1),
@@ -175,7 +206,7 @@ mod tests {
             nar_size: Size::from_bytes(5_000_000),
           },
         ],
-        selected: vec![bash],
+        direct:  vec![bash],
       },
     }
   }
@@ -213,17 +244,17 @@ mod tests {
             "narSize": 5_000_000,
           },
         ],
-        "selected": ["/nix/store/00000000000000000000000000000002-bash-5.2.15"],
+        "direct": ["/nix/store/00000000000000000000000000000002-bash-5.2.15"],
       })
     );
   }
 
   #[test]
   fn from_json_rejects_unknown_version_before_parsing_fields() {
-    let error = SnapshotDocument::from_json(r#"{"version": 2, "other": []}"#)
+    let error = SnapshotDocument::from_json(r#"{"version": 99, "other": []}"#)
       .unwrap_err()
       .to_string();
-    assert!(error.contains("unsupported dix snapshot format version 2"));
+    assert!(error.contains("unsupported dix snapshot format version 99"));
   }
 
   #[test]
