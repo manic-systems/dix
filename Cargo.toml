@@ -18,6 +18,7 @@ diff       = "0.1.13"
 misstep    = { features = [ "color", "pretty" ], version = "0.4.1" }
 pound      = { optional = true, version = "0.6.1" }
 rusqlite   = { default-features = false, features = [ "cache" ], optional = true, version = "0.43.0" }
+rust-ini   = "0.21.3"
 serde      = { features = [ "derive" ], version = "1.0.228" }
 serde_json = "1.0.149"
 size       = "0.6.0"
