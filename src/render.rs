@@ -64,6 +64,16 @@ impl RenderOptions {
   }
 }
 
+/// Ordering of the visible package rows in a human-readable report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenderOrder {
+  /// Keep the normal status sections, alphabetically ordered within each.
+  #[default]
+  Grouped,
+  /// Order all visible rows by descending absolute size delta.
+  Size,
+}
+
 /// Writes a full diff report to the provided writer.
 ///
 /// # Returns
@@ -78,9 +88,28 @@ pub fn write_diff_report(
   report: &DiffReport,
   options: RenderOptions,
 ) -> Result<usize, fmt::Error> {
+  write_diff_report_with_order(writer, report, options, RenderOrder::Grouped)
+}
+
+/// Writes a human-readable report with the specified package row ordering.
+///
+/// # Returns
+///
+/// The number of package diffs hidden by `options`, as in
+/// [`write_diff_report`].
+///
+/// # Errors
+///
+/// Returns an error if writing to the output fails.
+pub fn write_diff_report_with_order(
+  writer: &mut impl fmt::Write,
+  report: &DiffReport,
+  options: RenderOptions,
+  order: RenderOrder,
+) -> Result<usize, fmt::Error> {
   writeln!(writer)?;
 
-  let hidden = render_package_diffs(writer, &report.diffs, options)?;
+  let hidden = render_package_diffs(writer, &report.diffs, options, order)?;
 
   if report.diffs.len() > hidden {
     writeln!(writer)?;
@@ -139,22 +168,35 @@ fn render_package_diffs(
   writer: &mut impl fmt::Write,
   diffs: &[PackageDiff],
   options: RenderOptions,
+  order: RenderOrder,
 ) -> Result<usize, fmt::Error> {
   let mut diffs = diffs.iter().collect::<Vec<_>>();
   diffs.sort_by(|a, b| {
-    status_group(a.status())
-      .cmp(&status_group(b.status()))
+    let primary = match order {
+      RenderOrder::Grouped => {
+        status_group(a.status()).cmp(&status_group(b.status()))
+      },
+      RenderOrder::Size => {
+        b.size
+          .delta()
+          .bytes()
+          .unsigned_abs()
+          .cmp(&a.size.delta().bytes().unsigned_abs())
+      },
+    };
+    primary
       .then_with(|| a.name.cmp(&b.name))
       .then_with(|| a.status().cmp(&b.status()))
   });
 
-  render_diffs(writer, &diffs, options)
+  render_diffs(writer, &diffs, options, order)
 }
 
 fn render_diffs(
   writer: &mut impl fmt::Write,
   diffs: &[&PackageDiff],
   options: RenderOptions,
+  order: RenderOrder,
 ) -> Result<usize, fmt::Error> {
   let name_width = diffs
     .iter()
@@ -164,6 +206,18 @@ fn render_diffs(
     .max()
     .unwrap_or(0)
     + 1;
+  if order == RenderOrder::Size {
+    let shown = diffs.iter().filter(|diff| options.shows(diff)).count();
+    if shown > 0 {
+      let count = format!("({shown})");
+      writeln!(writer, "{} {}", "PACKAGES".bold(), count.dim())?;
+      for diff in diffs.iter().filter(|diff| options.shows(diff)) {
+        render_diff(writer, diff, name_width)?;
+      }
+    }
+    return Ok(diffs.len() - shown);
+  }
+
   let mut wrote_group = false;
   let mut hidden = 0;
 
@@ -666,10 +720,15 @@ mod tests {
     ];
     let mut output = String::new();
 
-    render_package_diffs(&mut output, &diffs, RenderOptions {
-      full: true,
-      ..RenderOptions::default()
-    })
+    render_package_diffs(
+      &mut output,
+      &diffs,
+      RenderOptions {
+        full: true,
+        ..RenderOptions::default()
+      },
+      RenderOrder::Grouped,
+    )
     .unwrap();
 
     let alpha = output.find("[U.] alpha").unwrap();
@@ -712,10 +771,15 @@ mod tests {
     ];
     let mut output = String::new();
 
-    render_package_diffs(&mut output, &diffs, RenderOptions {
-      full: true,
-      ..RenderOptions::default()
-    })
+    render_package_diffs(
+      &mut output,
+      &diffs,
+      RenderOptions {
+        full: true,
+        ..RenderOptions::default()
+      },
+      RenderOrder::Grouped,
+    )
     .unwrap();
 
     assert!(

@@ -19,7 +19,9 @@ pub use diff::{
 mod render;
 pub use render::{
   RenderOptions,
+  RenderOrder,
   write_diff_report,
+  write_diff_report_with_order,
   write_hidden_note,
 };
 mod report;
