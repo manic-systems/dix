@@ -33,6 +33,13 @@ pub use report::{
   diff_store_snapshots,
 };
 
+mod services;
+pub use services::{
+  ServiceAction,
+  diff_active_services,
+  diff_services,
+};
+
 mod snapshot;
 pub use snapshot::{
   SnapshotDocument,

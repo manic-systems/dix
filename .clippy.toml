@@ -1,1 +1,2 @@
-
+# ordered-multimap (rust-ini) and hashlink (rusqlite) require different versions :(
+allowed-duplicate-crates = [ "hashbrown" ]
