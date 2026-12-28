@@ -55,6 +55,13 @@ the current generation. Neither can be combined with N.
 exit with 2. With `--exit-code`, they exit with 1 if the compared closures
 differ. `-q`/`--quiet` prints nothing and implies `--exit-code`.
 
+`diff` and `last` also accept `--sort size` to list all visible package rows
+by descending absolute size change, regardless of status. Both growth and
+shrinkage contribute to this order; ties are ordered by package name. The
+usual status-grouped view remains the default (`--sort grouped`). Sorting
+changes only human output: the normal visibility filters, totals, JSON output,
+and exit codes are unchanged.
+
 The default profile is `/nix/var/nix/profiles/system`. Use `--profile PATH` for
 another unnumbered profile link, for example
 `dix last 3 --profile ~/.local/state/nix/profiles/profile`.

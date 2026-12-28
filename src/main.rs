@@ -23,6 +23,7 @@ use std::{
 use dix::{
   DiffReport,
   RenderOptions,
+  RenderOrder,
   SnapshotDocument,
   json,
 };
@@ -139,6 +140,27 @@ struct RenderArgs {
   /// less than SIZE (e.g. 4096, 512KiB, 10MB).
   #[pound(long, value_name = "SIZE", default = "1MiB", parse = parse_size)]
   min_size_delta: Size,
+
+  /// Order visible human-readable package rows (JSON is unchanged).
+  #[pound(long, default = SortChoice::Grouped)]
+  sort: SortChoice,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+enum SortChoice {
+  /// Group by status, then package name (the default).
+  Grouped,
+  /// Largest absolute size change first, across all statuses.
+  Size,
+}
+
+impl From<SortChoice> for RenderOrder {
+  fn from(sort: SortChoice) -> Self {
+    match sort {
+      SortChoice::Grouped => Self::Grouped,
+      SortChoice::Size => Self::Size,
+    }
+  }
 }
 
 impl Default for RenderArgs {
@@ -147,6 +169,7 @@ impl Default for RenderArgs {
     Self {
       full:           options.full,
       min_size_delta: options.min_size_delta,
+      sort:           SortChoice::Grouped,
     }
   }
 }
@@ -257,7 +280,7 @@ fn run(command: Command) -> misstep::Result<ExitCode> {
     } => {
       let report = diff_paths(&old_path, &new_path)?;
       if !status.quiet {
-        print_diff(&old_path, &new_path, &report, output, render.into())?;
+        print_diff(&old_path, &new_path, &report, output, render)?;
       }
       status.exit_status(report.has_changes())
     },
@@ -279,7 +302,7 @@ fn run(command: Command) -> misstep::Result<ExitCode> {
       let generations = select_generations(&profile, span)?;
       let reports = diff_generations(&generations)?;
       if !status.quiet {
-        print_last(&generations, &reports, output, render.into())?;
+        print_last(&generations, &reports, output, render)?;
       }
       status.exit_status(reports.iter().any(DiffReport::has_changes))
     },
@@ -343,7 +366,7 @@ fn print_diff(
   new_path: &Path,
   report: &DiffReport,
   output: OutputFormat,
-  options: RenderOptions,
+  options: RenderArgs,
 ) -> misstep::Result<()> {
   match output {
     OutputFormat::Human => {
@@ -453,7 +476,7 @@ fn print_last(
   generations: &[Generation],
   reports: &[DiffReport],
   output: OutputFormat,
-  options: RenderOptions,
+  options: RenderArgs,
 ) -> misstep::Result<()> {
   let transitions = generations.array_windows().zip(reports);
 
@@ -503,7 +526,7 @@ fn display_diff(
   old_path: &Path,
   new_path: &Path,
   report: &DiffReport,
-  options: RenderOptions,
+  options: RenderArgs,
 ) -> misstep::Result<usize> {
   let mut out = WriteFmt(io::stdout());
 
@@ -526,7 +549,12 @@ fn display_diff(
       .display(),
   )?;
 
-  let hidden = dix::write_diff_report(&mut out, report, options)?;
+  let hidden = dix::write_diff_report_with_order(
+    &mut out,
+    report,
+    options.into(),
+    options.sort.into(),
+  )?;
 
   tracing::info!("diff report rendered");
 
