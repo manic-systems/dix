@@ -9,6 +9,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: manic-systems/workflows/.github/workflows/auto-merge.yml@02fcd089a850e25bc6eff55f74db80c12b54391e # v2.3.4
+    uses: manic-systems/workflows/.github/workflows/auto-merge.yml@d8d9f4345b3edf221a518673cb8872b52e7924ee # v2.4.0
     with:
       approve: true
