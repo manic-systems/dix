@@ -37,7 +37,7 @@ pub const DATABASE_PATH: &str = "file:/nix/var/nix/db/db.sqlite";
 ///
 /// # Returns
 ///
-/// The closure of `path` with NAR sizes, and the packages it selects.
+/// The closure of `path` with NAR sizes, and its direct packages.
 ///
 /// # Errors
 ///
@@ -56,12 +56,55 @@ pub fn query_store_snapshot_with_backend(
     bail!("'{}' is not a valid store path", path.display());
   }
 
-  tracing::debug!(path = %path.display(), "querying system derivations");
-  let selected = backend.query_system_derivations(path).with_context(|| {
-    format!("failed to query system derivations of '{}'", path.display())
+  tracing::debug!(path = %path.display(), "querying direct packages");
+  let direct = query_direct_packages(backend, path).with_context(|| {
+    format!("failed to query direct packages of '{}'", path.display())
   })?;
 
-  Ok(StoreSnapshot { closure, selected })
+  Ok(StoreSnapshot { closure, direct })
+}
+
+/// Name suffixes of the environments that hold the packages a NixOS system or
+/// home-manager generation installs.
+const PACKAGE_ENV_SUFFIXES: [&str; 2] = ["-system-path", "-home-manager-path"];
+
+/// Queries the direct packages of `path`.
+///
+/// If `path` references a package environment, such as a NixOS system's
+/// `system-path`, these are the environment's references. Otherwise they are
+/// the references of `path` itself.
+///
+/// # Returns
+///
+/// The direct packages, without `path` or the environment itself.
+///
+/// # Errors
+///
+/// Returns an error if the backend cannot query the references.
+fn query_direct_packages(
+  backend: &dyn StoreBackend,
+  path: &StorePath,
+) -> Result<Vec<StorePath>> {
+  let references = backend.query_references(path)?;
+  let env = references
+    .iter()
+    .find(|reference| {
+      PACKAGE_ENV_SUFFIXES
+        .iter()
+        .any(|suffix| reference.as_str().ends_with(suffix))
+    })
+    .cloned();
+
+  let (root, mut direct) = match env {
+    Some(env) => {
+      tracing::debug!(env = %env.display(), "using package environment");
+      let direct = backend.query_references(&env)?;
+      (env, direct)
+    },
+    None => (path.clone(), references),
+  };
+  direct.retain(|reference| *reference != root);
+  Ok(direct)
 }
 
 /// A handle to the local Nix store.
@@ -118,15 +161,12 @@ impl Store {
 /// This allows us to construct a backend that can fall back
 /// to e.g. shell commands should something go wrong.
 pub trait StoreBackend: Display {
-  /// Queries derivations selected by a system profile.
+  /// Queries the direct references of a store path.
   ///
   /// # Errors
   ///
   /// Returns an error if the backend query fails.
-  fn query_system_derivations(
-    &self,
-    system: &StorePath,
-  ) -> Result<Vec<StorePath>>;
+  fn query_references(&self, path: &StorePath) -> Result<Vec<StorePath>>;
   /// Queries all dependencies of a store path with their NAR sizes.
   ///
   /// # Errors
@@ -201,14 +241,8 @@ impl Display for CombinedStoreBackend {
 }
 
 impl StoreBackend for CombinedStoreBackend {
-  fn query_system_derivations(
-    &self,
-    system: &StorePath,
-  ) -> Result<Vec<StorePath>> {
-    self.fallback_query(
-      |backend, system| backend.query_system_derivations(system),
-      system,
-    )
+  fn query_references(&self, path: &StorePath) -> Result<Vec<StorePath>> {
+    self.fallback_query(|backend, path| backend.query_references(path), path)
   }
 
   fn query_closure_path_info(
@@ -258,10 +292,7 @@ mod test {
   }
 
   impl StoreBackend for MockStoreBackend {
-    fn query_system_derivations(
-      &self,
-      _system: &StorePath,
-    ) -> Result<Vec<StorePath>> {
+    fn query_references(&self, _path: &StorePath) -> Result<Vec<StorePath>> {
       if self.fail_query {
         Err(report!("Query failed"))
       } else {
@@ -301,7 +332,7 @@ mod test {
     let f2 = Box::new(MockStoreBackend::new("f2", false));
     let combined = CombinedStoreBackend::new(vec![f1, f2]);
 
-    let res = combined.query_system_derivations(&dummy_path());
+    let res = combined.query_references(&dummy_path());
     assert!(res.is_ok());
     assert_eq!(res.unwrap(), Vec::new());
   }

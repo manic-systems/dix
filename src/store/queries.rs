@@ -1,22 +1,9 @@
-pub const QUERY_SYSTEM_DERIVATIONS: &str = "
-      WITH
-        systemderiv AS (
-          SELECT id FROM ValidPaths
-          WHERE path = ?
-        ),
-        systempath AS (
-          SELECT reference as id FROM systemderiv sd
-          JOIN Refs ON sd.id = referrer
-          JOIN ValidPaths vp ON reference = vp.id
-          WHERE (vp.path LIKE '%-system-path')
-        ),
-        pkgs AS (
-            SELECT reference as id FROM Refs
-            JOIN systempath ON referrer = id
-        )
-      SELECT path FROM pkgs
-      JOIN ValidPaths vp ON vp.id = pkgs.id;
-    ";
+pub const QUERY_REFERENCES: &str = "
+  SELECT vp.path FROM ValidPaths root
+  JOIN Refs ON referrer = root.id
+  JOIN ValidPaths vp ON reference = vp.id
+  WHERE root.path = ?;
+";
 
 pub const QUERY_CLOSURE_PATH_INFO: &str = "
   WITH RECURSIVE

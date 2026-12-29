@@ -6,6 +6,26 @@ This is a changelog of the `dix` repository. It follows the
 
 ## Unreleased
 
+### Added
+
+- `dix diff` and `dix last` take `-d`/`--direct` to only show packages that
+  are, were or became direct, hiding changes to their dependencies.
+  `DiffReport::retain_direct` does the same in the library.
+
+### Changed
+
+- Direct packages are no longer limited to NixOS systems. For a NixOS system
+  or home-manager generation they are the packages it installs, and for any
+  other path its direct dependencies.
+- **Breaking:** Replaced `PackageDiff::selection` and its
+  `DerivationSelectionStatus` with `PackageDiff::direct`, a `Direct` holding
+  whether the package is direct on the `old` and `new` side. The JSON output's
+  `selection` field is now `"direct": {"old": …, "new": …}`.
+- **Breaking:** Renamed `StoreSnapshot::selected` to `StoreSnapshot::direct`.
+- Snapshots are written in format version 2, which renames `selected` to
+  `direct`. Version 1 snapshots are still read, with their `selected` packages
+  as the direct ones.
+
 ## 3.0.0
 
 ### Added
